@@ -100,4 +100,9 @@ final class ProgressStore: ObservableObject {
         case .legendary: 3000
         }
     }
+
+    func recordWormUsed() {
+        progress.wormsUsed += 1
+        save()
+    }
 }

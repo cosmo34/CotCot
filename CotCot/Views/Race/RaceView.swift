@@ -39,6 +39,11 @@ struct RaceView: View {
                 }
                 Text("Tour \(viewModel.lap)/\(viewModel.totalLaps)")
                     .font(.caption.bold())
+                if viewModel.isMultiplayer {
+                    Text("\(viewModel.remotePlayerCount + 1) joueurs en piste")
+                        .font(.caption2)
+                        .foregroundStyle(.blue)
+                }
             }
             Spacer()
             Button("Quitter", action: viewModel.quitRace)
@@ -74,27 +79,32 @@ struct RaceView: View {
               let world = viewModel.world
         else { return }
 
-        let upgradeLevel = viewModel.chicken.flatMap { c in
-            // accès via gameModel indirect — stats par défaut
-            0
-        } ?? 0
+        let stats = chicken.stats(at: viewModel.upgradeLevel)
+        let session = viewModel.isMultiplayer ? viewModel.multiplayerSession : nil
 
-        let stats = chicken.stats(at: upgradeLevel)
         let raceScene = RaceScene(
             circuit: circuit,
             world: world,
             chicken: chicken,
             stats: stats,
-            totalLaps: viewModel.totalLaps
+            totalLaps: viewModel.totalLaps,
+            multiplayerSession: session
         )
         raceScene.scaleMode = .resizeFill
         raceScene.onLapChanged = { viewModel.lap = $0 }
         raceScene.onPowerUpCollected = { viewModel.collectPowerUp($0) }
         raceScene.onRaceFinished = { viewModel.finishRaceFromScene(playerTime: $0) }
+        viewModel.bindScene(raceScene)
         scene = raceScene
 
-        viewModel.startCountdown {
-            raceScene.startRace()
+        if viewModel.isMultiplayer, session?.isHost == false {
+            session?.onRaceStart = { _ in
+                viewModel.startCountdown { raceScene.startRace() }
+            }
+        } else {
+            viewModel.startCountdown {
+                raceScene.startRace()
+            }
         }
     }
 }

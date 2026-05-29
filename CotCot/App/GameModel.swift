@@ -15,6 +15,7 @@ final class GameModel: ObservableObject {
     let chickenCatalog = ChickenCatalog()
     let circuitCatalog = CircuitCatalog()
     let raceEngine = RaceEngine()
+    let audioManager = AudioManager.shared
 
     lazy var mainMenuVM = MainMenuViewModel(gameModel: self)
     lazy var garageVM = GarageViewModel(gameModel: self)
@@ -40,13 +41,25 @@ final class GameModel: ObservableObject {
         selectedCircuit = circuit
         activeGameMode = mode
         selectedChicken = selectedChicken ?? chickenCatalog.starterChicken
+        audioManager.playWorldMusic(for: world.id)
         route = .race
     }
 
     func finishRace(result: RaceResult) {
         progressStore.applyRaceResult(result)
         gameCenterManager.submitScore(result.totalScore, for: result.circuitID)
+        GameCenterAchievements.report(progress: progressStore.progress, result: result)
+        if result.isWin {
+            audioManager.playVictory()
+        }
+        audioManager.stopMusic()
         route = .raceResults(result)
+    }
+
+    func quitRace() {
+        audioManager.stopMusic()
+        gameCenterManager.disconnectMultiplayer()
+        route = .mainMenu
     }
 }
 

@@ -35,4 +35,8 @@ final class MainMenuViewModel: ObservableObject {
     func showLeaderboard() {
         gameModel.gameCenterManager.showLeaderboard()
     }
+
+    func showAchievements() {
+        gameModel.gameCenterManager.showAchievements()
+    }
 }

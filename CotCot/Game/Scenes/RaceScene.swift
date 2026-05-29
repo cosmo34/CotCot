@@ -11,9 +11,12 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     private let chicken: Chicken
     private let stats: ChickenStats
     private let totalLaps: Int
+    private let isMultiplayer: Bool
+    private weak var multiplayerSession: MultiplayerSession?
 
     private var playerNode: ChickenNode!
     private var botNodes: [ChickenNode] = []
+    private var remoteNodes: [String: ChickenNode] = [:]
     private var itemBoxNodes: [ItemBoxNode] = []
     private var trackPoints: [CGPoint] = []
     private var currentTrackIndex = 0
@@ -21,14 +24,23 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     private var raceStarted = false
     private var raceStartTime: TimeInterval = 0
     private var activeBoost = false
-    private var wormScaleActive = false
+    private var lastSyncTime: TimeInterval = 0
 
-    init(circuit: Circuit, world: World, chicken: Chicken, stats: ChickenStats, totalLaps: Int) {
+    init(
+        circuit: Circuit,
+        world: World,
+        chicken: Chicken,
+        stats: ChickenStats,
+        totalLaps: Int,
+        multiplayerSession: MultiplayerSession? = nil
+    ) {
         self.circuit = circuit
         self.world = world
         self.chicken = chicken
         self.stats = stats
         self.totalLaps = totalLaps
+        self.multiplayerSession = multiplayerSession
+        self.isMultiplayer = multiplayerSession?.isConnected == true
         super.init(size: CGSize(width: 1024, height: 768))
     }
 
@@ -36,31 +48,47 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     required init?(coder aDecoder: NSCoder) { nil }
 
     override func didMove(to view: SKView) {
-        backgroundColor = world.backgroundColor.uiColor
+        let palette = VoxelPalette.forWorld(world.id)
+        backgroundColor = palette.sky
         physicsWorld.gravity = .zero
         physicsWorld.contactDelegate = self
 
-        buildTrack()
+        trackPoints = TrackBuilder.build(
+            in: self,
+            layout: circuit.trackLayout,
+            palette: palette,
+            sceneSize: size
+        )
+
         spawnPlayer()
-        spawnBots()
+        if isMultiplayer {
+            setupMultiplayerObservers()
+        } else {
+            spawnBots()
+        }
         spawnItemBoxes()
     }
 
     func startRace() {
         raceStarted = true
         raceStartTime = CACurrentMediaTime()
+        AudioManager.shared.playRaceStart()
+        if isMultiplayer, multiplayerSession?.isHost == true {
+            multiplayerSession?.broadcastRaceStart()
+        }
     }
 
     override func update(_ currentTime: TimeInterval) {
         guard raceStarted else { return }
-        moveBots()
+        if !isMultiplayer { moveBots() }
+        syncMultiplayerState()
+        updateRemoteNodes()
         checkLapProgress()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard raceStarted, let touch = touches.first else { return }
-        let location = touch.location(in: self)
-        steerPlayer(toward: location)
+        steerPlayer(toward: touch.location(in: self))
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -78,62 +106,39 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
         }
     }
 
-    private func buildTrack() {
-        let tile = CGFloat(circuit.trackLayout.tileSize)
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-
-        trackPoints = circuit.trackLayout.path.map { point in
-            CGPoint(
-                x: center.x + CGFloat(point.x) * tile,
-                y: center.y + CGFloat(point.y) * tile
-            )
-        }
-
-        for (index, point) in trackPoints.enumerated() {
-            let block = SKShapeNode(rectOf: CGSize(width: tile - 4, height: tile - 4), cornerRadius: 6)
-            block.fillColor = index % 2 == 0 ? .systemGreen : .systemBrown
-            block.strokeColor = .black
-            block.lineWidth = 2
-            block.position = point
-            block.zPosition = 0
-            addChild(block)
-        }
-
-        for hazard in circuit.trackLayout.hazardPositions {
-            let node = SKShapeNode(circleOfRadius: tile * 0.25)
-            node.fillColor = .systemRed.withAlphaComponent(0.5)
-            node.position = CGPoint(
-                x: center.x + CGFloat(hazard.x) * tile,
-                y: center.y + CGFloat(hazard.y) * tile
-            )
-            addChild(node)
-        }
-    }
-
     private func spawnPlayer() {
-        playerNode = ChickenNode(emoji: chicken.emoji, isPlayer: true)
+        playerNode = ChickenNode(
+            emoji: chicken.emoji,
+            isPlayer: true,
+            accentColor: chicken.accentColor.uiColor,
+            playerID: multiplayerSession?.localPlayerID
+        )
         playerNode.position = trackPoints.first ?? CGPoint(x: size.width / 2, y: size.height / 2)
         playerNode.zPosition = 10
         addChild(playerNode)
     }
 
     private func spawnBots() {
-        let emojis = ["🐣", "🐥", "🐓"]
-        for (index, emoji) in emojis.enumerated() {
-            let bot = ChickenNode(emoji: emoji, isPlayer: false)
-            let offset = min(index + 1, trackPoints.count - 1)
-            bot.position = trackPoints[offset]
-            bot.zPosition = 9
-            addChild(bot)
-            botNodes.append(bot)
+        let bots: [(String, UIColor)] = [
+            ("🐣", .systemYellow),
+            ("🐥", .systemOrange),
+            ("🐓", .systemRed)
+        ]
+        for (index, bot) in bots.enumerated() {
+            let node = ChickenNode(emoji: bot.0, isPlayer: false, accentColor: bot.1)
+            let offset = min(index + 1, max(trackPoints.count - 1, 0))
+            node.position = trackPoints[offset]
+            node.zPosition = 9
+            addChild(node)
+            botNodes.append(node)
         }
     }
 
     private func spawnItemBoxes() {
         let tile = CGFloat(circuit.trackLayout.tileSize)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        for pos in circuit.trackLayout.itemBoxPositions {
-            let box = ItemBoxNode()
+        for (index, pos) in circuit.trackLayout.itemBoxPositions.enumerated() {
+            let box = ItemBoxNode(boxID: index)
             box.position = CGPoint(
                 x: center.x + CGFloat(pos.x) * tile,
                 y: center.y + CGFloat(pos.y) * tile
@@ -144,6 +149,52 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
         }
     }
 
+    private func setupMultiplayerObservers() {
+        guard let session = multiplayerSession else { return }
+        session.onRaceStart = { [weak self] _ in
+            self?.startRace()
+        }
+    }
+
+    private func syncMultiplayerState() {
+        guard isMultiplayer, let session = multiplayerSession, let player = playerNode else { return }
+        session.sendPlayerState(
+            x: player.position.x,
+            y: player.position.y,
+            rotation: player.zRotation,
+            lap: lap,
+            scale: player.xScale,
+            emoji: chicken.emoji
+        )
+    }
+
+    private func updateRemoteNodes() {
+        guard let session = multiplayerSession else { return }
+        for (id, state) in session.remotePlayers {
+            let node: ChickenNode
+            if let existing = remoteNodes[id] {
+                node = existing
+            } else {
+                node = ChickenNode(
+                    emoji: state.emoji,
+                    isPlayer: false,
+                    accentColor: .systemTeal,
+                    playerID: id
+                )
+                node.zPosition = 9
+                addChild(node)
+                remoteNodes[id] = node
+            }
+            let lerp: CGFloat = 0.25
+            node.position = CGPoint(
+                x: node.position.x + (state.position.x - node.position.x) * lerp,
+                y: node.position.y + (state.position.y - node.position.y) * lerp
+            )
+            node.zRotation = state.rotation
+            node.setScale(state.scale)
+        }
+    }
+
     private func steerPlayer(toward location: CGPoint) {
         guard let player = playerNode else { return }
         let dx = location.x - player.position.x
@@ -151,9 +202,7 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
         let length = max(sqrt(dx * dx + dy * dy), 1)
         let speed = 180 * stats.raceSpeedMultiplier * (activeBoost ? GameConstants.seedBoostMultiplier : 1)
         player.physicsBody?.velocity = CGVector(dx: dx / length * speed, dy: dy / length * speed)
-
-        let angle = atan2(dy, dx)
-        player.zRotation = angle - .pi / 2
+        player.zRotation = atan2(dy, dx) - .pi / 2
     }
 
     private func moveBots() {
@@ -189,36 +238,66 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
 
     private func collectItemBox(_ box: ItemBoxNode) {
         box.collect()
-        let kinds = PowerUpKind.allCases
-        let luckIndex = min(kinds.count - 1, Int(stats.luck / 2))
-        let kind = kinds.randomElement() ?? .seed
-        _ = luckIndex
+        let kind = weightedPowerUp()
         onPowerUpCollected?(kind)
+        AudioManager.shared.playPowerUp(kind)
+        multiplayerSession?.broadcastItemBoxCollected(boxID: box.boxID)
 
-        if kind == .seed {
+        if isMultiplayer {
+            multiplayerSession?.broadcastPowerUp(kind)
+        }
+
+        applyPowerUp(kind)
+    }
+
+    private func weightedPowerUp() -> PowerUpKind {
+        let kinds = PowerUpKind.allCases
+        let index = min(kinds.count - 1, Int(stats.luck / 2) + Int.random(in: 0...2))
+        return kinds[index]
+    }
+
+    func applyPowerUp(_ kind: PowerUpKind) {
+        switch kind {
+        case .seed:
             activeBoost = true
             run(.sequence([
                 .wait(forDuration: PowerUpKind.seed.duration),
                 .run { [weak self] in self?.activeBoost = false }
             ]))
-        }
-        if kind == .worm {
-            wormScaleActive = true
+        case .worm:
             playerNode.setScale(GameConstants.wormScaleMultiplier)
             run(.sequence([
                 .wait(forDuration: PowerUpKind.worm.duration),
-                .run { [weak self] in
-                    self?.wormScaleActive = false
-                    self?.playerNode.setScale(1)
-                }
+                .run { [weak self] in self?.playerNode.setScale(1) }
             ]))
+        case .egg:
+            spawnEggProjectile()
+        case .feather:
+            break
+        case .corn:
+            break
         }
     }
 
+    private func spawnEggProjectile() {
+        let egg = SKShapeNode(circleOfRadius: 8)
+        egg.fillColor = .white
+        egg.strokeColor = .black
+        egg.position = playerNode.position
+        egg.zPosition = 8
+        addChild(egg)
+        let move = SKAction.move(by: CGVector(dx: 120, dy: 0), duration: 0.5)
+        egg.run(.sequence([move, .removeFromParent()]))
+    }
+
     private func finishRace() {
+        guard raceStarted else { return }
         raceStarted = false
         playerNode.physicsBody?.velocity = .zero
         let elapsed = CACurrentMediaTime() - raceStartTime
+        if isMultiplayer {
+            multiplayerSession?.broadcastFinish(time: elapsed, position: 1)
+        }
         onRaceFinished?(elapsed)
     }
 }

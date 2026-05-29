@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct AppRouterView: View {
     @EnvironmentObject private var gameModel: GameModel
@@ -38,5 +39,32 @@ struct AppRouterView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: gameModel.route)
+        .sheet(item: authSheetBinding) { wrapper in
+            GameCenterAuthHostView(controller: wrapper.controller)
+        }
     }
+
+    private var authSheetBinding: Binding<AuthControllerWrapper?> {
+        Binding(
+            get: {
+                guard let vc = gameModel.gameCenterManager.pendingAuthViewController else { return nil }
+                return AuthControllerWrapper(controller: vc)
+            },
+            set: { _ in
+                gameModel.gameCenterManager.pendingAuthViewController = nil
+            }
+        )
+    }
+}
+
+private struct AuthControllerWrapper: Identifiable {
+    let id = UUID()
+    let controller: UIViewController
+}
+
+private struct GameCenterAuthHostView: UIViewControllerRepresentable {
+    let controller: UIViewController
+
+    func makeUIViewController(context: Context) -> UIViewController { controller }
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }

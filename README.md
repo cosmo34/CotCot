@@ -2,15 +2,17 @@
 
 Jeu de course de poules pour iOS/iPadOS — style Mario Kart × cartoon × Minecraft.
 
-## Fonctionnalités (v0.1)
+## Fonctionnalités (v0.2)
 
-- 🏁 Course arcade SpriteKit avec poules et caisses à objets
-- 🌍 4 mondes, 8 circuits
+- 🏁 Course arcade SpriteKit avec poules voxel et caisses à objets
+- 🌍 4 mondes thématiques, 8 circuits blocky
 - 🐔 6 poules collectionnables avec stats et améliorations
-- 🌾 Objets : graine (vitesse), ver (grossissement), œuf, plume, maïs
+- 🌾 Objets : graine, ver, œuf, plume, maïs
 - 🏆 Mode compétition avec déblocage de circuits
-- 👥 Multijoueur Game Center (matchmaking)
-- 📊 Classement Game Center
+- 👥 **Multijoueur temps réel** via GKMatch (sync positions 10 Hz)
+- 📊 Game Center : 9 leaderboards + 9 achievements
+- 🔊 Audio procédural par monde et effets d'objets
+- 🎨 Icône et graphismes style cartoon × Minecraft
 
 ## Prérequis
 
@@ -50,6 +52,8 @@ CotCot/
 ## Documentation
 
 - [Game Design Document](docs/GDD.md)
+- [Guide App Store Connect](docs/APP_STORE_CONNECT.md)
+- [Config Game Center](scripts/gamecenter-config.json)
 
 ## Licence
 

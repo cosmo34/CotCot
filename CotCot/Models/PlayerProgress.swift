@@ -17,6 +17,7 @@ struct PlayerProgress: Codable, Equatable {
     var bestTimes: [String: TimeInterval]
     var totalRaces: Int
     var totalWins: Int
+    var wormsUsed: Int
 
     static let initial = PlayerProgress(
         coins: 500,
@@ -30,7 +31,8 @@ struct PlayerProgress: Codable, Equatable {
         earnedTrophyIDs: [],
         bestTimes: [:],
         totalRaces: 0,
-        totalWins: 0
+        totalWins: 0,
+        wormsUsed: 0
     )
 
     func ownership(for chickenID: String) -> ChickenOwnership? {

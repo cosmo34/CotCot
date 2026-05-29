@@ -9,9 +9,11 @@ final class RaceViewModel: ObservableObject {
     @Published var activePowerUp: ActivePowerUp?
     @Published var raceFinished = false
     @Published var countdown: Int = 3
+    @Published var remotePlayerCount = 0
 
     private unowned let gameModel: GameModel
     private var countdownTimer: Timer?
+    private weak var raceScene: RaceScene?
 
     init(gameModel: GameModel) {
         self.gameModel = gameModel
@@ -21,15 +23,28 @@ final class RaceViewModel: ObservableObject {
     var world: World? { gameModel.selectedWorld }
     var chicken: Chicken? { gameModel.selectedChicken }
     var totalLaps: Int { circuit?.difficulty.lapCount ?? GameConstants.defaultLapCount }
+    var isMultiplayer: Bool { gameModel.activeGameMode == .multiplayer && gameModel.gameCenterManager.multiplayerSession.isConnected }
+    var multiplayerSession: MultiplayerSession { gameModel.gameCenterManager.multiplayerSession }
+
+    var upgradeLevel: Int {
+        guard let chicken else { return 0 }
+        return gameModel.progressStore.progress.ownership(for: chicken.id)?.upgradeLevel ?? 0
+    }
+
+    func bindScene(_ scene: RaceScene) {
+        raceScene = scene
+    }
 
     func startCountdown(onReady: @escaping () -> Void) {
         countdown = 3
+        gameModel.audioManager.playCountdownTick()
         countdownTimer?.invalidate()
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
             Task { @MainActor in
                 guard let self else { return }
                 if self.countdown > 1 {
                     self.countdown -= 1
+                    self.gameModel.audioManager.playCountdownTick()
                 } else {
                     timer.invalidate()
                     self.countdown = 0
@@ -41,12 +56,20 @@ final class RaceViewModel: ObservableObject {
 
     func collectPowerUp(_ kind: PowerUpKind) {
         heldPowerUp = kind
+        if kind == .worm {
+            gameModel.progressStore.recordWormUsed()
+        }
     }
 
     func usePowerUp() {
         guard let kind = heldPowerUp else { return }
         heldPowerUp = nil
         activePowerUp = ActivePowerUp(kind: kind, activatedAt: Date())
+        raceScene?.applyPowerUp(kind)
+        gameModel.audioManager.playPowerUp(kind)
+        if isMultiplayer {
+            multiplayerSession.broadcastPowerUp(kind)
+        }
     }
 
     func finishRaceFromScene(playerTime: TimeInterval) {
@@ -67,7 +90,6 @@ final class RaceViewModel: ObservableObject {
             progress: gameModel.progressStore.progress
         )
 
-        // Remplace le temps simulé par le temps réel de la scène si disponible
         if playerTime > 0 {
             let participants = result.participants.map { p in
                 RaceParticipantResult(
@@ -97,6 +119,10 @@ final class RaceViewModel: ObservableObject {
     }
 
     func quitRace() {
-        gameModel.route = .mainMenu
+        gameModel.quitRace()
+    }
+
+    func refreshRemoteCount() {
+        remotePlayerCount = multiplayerSession.remotePlayers.count
     }
 }

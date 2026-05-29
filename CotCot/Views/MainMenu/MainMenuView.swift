@@ -43,6 +43,7 @@ struct MainMenuView: View {
                 CotCotButton(title: "Multijoueur", icon: "person.3.fill", color: .blue, action: viewModel.playMultiplayer)
                 CotCotButton(title: "Garage", icon: "wrench.and.screwdriver.fill", color: .brown, action: viewModel.openGarage)
                 CotCotButton(title: "Classement", icon: "chart.bar.fill", color: .purple, action: viewModel.showLeaderboard)
+                CotCotButton(title: "Succès", icon: "star.fill", color: .pink, action: viewModel.showAchievements)
             }
             .padding(.horizontal, 32)
 

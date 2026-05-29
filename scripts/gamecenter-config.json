@@ -1,0 +1,105 @@
+{
+  "leaderboards": [
+    {
+      "identifier": "cotcot.leaderboard.global",
+      "reference_name": "Classement global",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.farm-coop",
+      "reference_name": "Poulailler Express",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.farm-barn",
+      "reference_name": "Grange en folie",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.forest-mushroom",
+      "reference_name": "Ring des champignons",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.forest-river",
+      "reference_name": "Rivière tortueuse",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.mountain-ice",
+      "reference_name": "Glacier glissant",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.mountain-peak",
+      "reference_name": "Pic du Coq",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.desert-oasis",
+      "reference_name": "Oasis pixel",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    },
+    {
+      "identifier": "cotcot.leaderboard.circuit.desert-dunes",
+      "reference_name": "Dunes infernales",
+      "score_type": "integer",
+      "sort_order": "high_to_low"
+    }
+  ],
+  "achievements": [
+    {
+      "identifier": "cotcot.achievement.first_win",
+      "reference_name": "Première victoire",
+      "points": 10
+    },
+    {
+      "identifier": "cotcot.achievement.ten_wins",
+      "reference_name": "Champion de la basse-cour",
+      "points": 25
+    },
+    {
+      "identifier": "cotcot.achievement.first_trophy",
+      "reference_name": "Premier trophée",
+      "points": 15
+    },
+    {
+      "identifier": "cotcot.achievement.all_worlds",
+      "reference_name": "Explorateur voxel",
+      "points": 50
+    },
+    {
+      "identifier": "cotcot.achievement.five_chickens",
+      "reference_name": "Éleveur passionné",
+      "points": 30
+    },
+    {
+      "identifier": "cotcot.achievement.golden_chicken",
+      "reference_name": "Poule d'or",
+      "points": 100
+    },
+    {
+      "identifier": "cotcot.achievement.multiplayer_win",
+      "reference_name": "Roi du multijoueur",
+      "points": 40
+    },
+    {
+      "identifier": "cotcot.achievement.worm_master",
+      "reference_name": "Maître du ver",
+      "points": 20
+    },
+    {
+      "identifier": "cotcot.achievement.perfect_race",
+      "reference_name": "Course parfaite",
+      "points": 35
+    }
+  ]
+}

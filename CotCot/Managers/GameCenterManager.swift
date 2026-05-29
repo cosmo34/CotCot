@@ -2,13 +2,35 @@ import GameKit
 import Foundation
 import UIKit
 
+enum GameCenterConfig {
+    static let globalLeaderboard = "cotcot.leaderboard.global"
+    static let circuitLeaderboardPrefix = "cotcot.leaderboard.circuit."
+
+    static func circuitLeaderboardID(_ circuitID: String) -> String {
+        circuitLeaderboardPrefix + circuitID
+    }
+
+    static let allLeaderboards: [String] = [
+        globalLeaderboard,
+        "cotcot.leaderboard.circuit.farm-coop",
+        "cotcot.leaderboard.circuit.farm-barn",
+        "cotcot.leaderboard.circuit.forest-mushroom",
+        "cotcot.leaderboard.circuit.forest-river",
+        "cotcot.leaderboard.circuit.mountain-ice",
+        "cotcot.leaderboard.circuit.mountain-peak",
+        "cotcot.leaderboard.circuit.desert-oasis",
+        "cotcot.leaderboard.circuit.desert-dunes"
+    ]
+}
+
 @MainActor
 final class GameCenterManager: NSObject, ObservableObject {
     @Published private(set) var isAuthenticated = false
     @Published private(set) var localPlayerName: String?
     @Published var lastError: String?
+    @Published var pendingAuthViewController: UIViewController?
 
-    private let leaderboardID = "cotcot.leaderboard.global"
+    let multiplayerSession = MultiplayerSession()
 
     override init() {
         super.init()
@@ -17,15 +39,16 @@ final class GameCenterManager: NSObject, ObservableObject {
     func authenticate() {
         GKLocalPlayer.local.authenticateHandler = { [weak self] viewController, error in
             Task { @MainActor in
+                if let viewController {
+                    self?.pendingAuthViewController = viewController
+                    return
+                }
                 if let error {
                     self?.lastError = error.localizedDescription
                     self?.isAuthenticated = false
                     return
                 }
-                if viewController != nil {
-                    // Présentation gérée par la vue via GameCenterAuthView si besoin
-                    return
-                }
+                self?.pendingAuthViewController = nil
                 self?.isAuthenticated = GKLocalPlayer.local.isAuthenticated
                 self?.localPlayerName = GKLocalPlayer.local.displayName
             }
@@ -34,16 +57,10 @@ final class GameCenterManager: NSObject, ObservableObject {
 
     func submitScore(_ score: Int, for circuitID: String) {
         guard GKLocalPlayer.local.isAuthenticated else { return }
-        GKLeaderboard.submitScore(
-            score,
-            context: 0,
-            player: GKLocalPlayer.local,
-            leaderboardIDs: [leaderboardID]
-        ) { error in
+        let ids = [GameCenterConfig.globalLeaderboard, GameCenterConfig.circuitLeaderboardID(circuitID)]
+        GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: ids) { error in
             if let error {
-                Task { @MainActor in
-                    self.lastError = error.localizedDescription
-                }
+                Task { @MainActor in self.lastError = error.localizedDescription }
             }
         }
     }
@@ -53,7 +70,11 @@ final class GameCenterManager: NSObject, ObservableObject {
             authenticate()
             return
         }
-        let controller = GKGameCenterViewController(leaderboardID: leaderboardID, playerScope: .global, timeScope: .allTime)
+        let controller = GKGameCenterViewController(
+            leaderboardID: GameCenterConfig.globalLeaderboard,
+            playerScope: .global,
+            timeScope: .allTime
+        )
         controller.gameCenterDelegate = self
         presentGameCenterUI(controller)
     }
@@ -65,7 +86,7 @@ final class GameCenterManager: NSObject, ObservableObject {
         presentGameCenterUI(controller)
     }
 
-    func findMatch(completion: @escaping (Result<Void, Error>) -> Void) {
+    func findMatch(completion: @escaping (Result<GKMatch, Error>) -> Void) {
         guard GKLocalPlayer.local.isAuthenticated else {
             completion(.failure(GameCenterError.notAuthenticated))
             return
@@ -73,13 +94,19 @@ final class GameCenterManager: NSObject, ObservableObject {
         let request = GKMatchRequest()
         request.minPlayers = 2
         request.maxPlayers = 4
-        request.inviteMessage = "Rejoins ma course Cot Cot !"
+        request.inviteMessage = "Rejoins ma course Cot Cot ! 🐔"
         let matchmaker = GKMatchmakerViewController(matchRequest: request)
         matchmaker?.matchmakerDelegate = MatchmakerDelegate.shared
         MatchmakerDelegate.shared.onComplete = completion
-        if let matchmaker {
-            presentGameCenterUI(matchmaker)
-        }
+        if let matchmaker { presentGameCenterUI(matchmaker) }
+    }
+
+    func attachMatch(_ match: GKMatch) {
+        multiplayerSession.attach(match: match)
+    }
+
+    func disconnectMultiplayer() {
+        multiplayerSession.disconnect()
     }
 
     private func presentGameCenterUI(_ controller: UIViewController) {
@@ -92,10 +119,12 @@ final class GameCenterManager: NSObject, ObservableObject {
 
 enum GameCenterError: LocalizedError {
     case notAuthenticated
+    case matchCancelled
 
     var errorDescription: String? {
         switch self {
         case .notAuthenticated: "Connecte-toi à Game Center pour jouer en ligne."
+        case .matchCancelled: "Recherche de partie annulée."
         }
     }
 }
@@ -108,11 +137,11 @@ extension GameCenterManager: GKGameCenterControllerDelegate {
 
 private final class MatchmakerDelegate: NSObject, GKMatchmakerViewControllerDelegate {
     static let shared = MatchmakerDelegate()
-    var onComplete: ((Result<Void, Error>) -> Void)?
+    var onComplete: ((Result<GKMatch, Error>) -> Void)?
 
     func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
         viewController.dismiss(animated: true)
-        onComplete?(.failure(GameCenterError.notAuthenticated))
+        onComplete?(.failure(GameCenterError.matchCancelled))
     }
 
     func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
@@ -122,6 +151,6 @@ private final class MatchmakerDelegate: NSObject, GKMatchmakerViewControllerDele
 
     func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
         viewController.dismiss(animated: true)
-        onComplete?(.success(()))
+        onComplete?(.success(match))
     }
 }
