@@ -1,0 +1,38 @@
+import Foundation
+
+@MainActor
+final class MainMenuViewModel: ObservableObject {
+    private unowned let gameModel: GameModel
+
+    init(gameModel: GameModel) {
+        self.gameModel = gameModel
+    }
+
+    var playerName: String {
+        gameModel.gameCenterManager.localPlayerName ?? "Coureur"
+    }
+
+    var coins: Int { gameModel.progressStore.progress.coins }
+    var feathers: Int { gameModel.progressStore.progress.feathers }
+    var selectedChicken: Chicken? { gameModel.selectedChicken }
+
+    func playSolo() {
+        gameModel.route = .worldSelect(.solo)
+    }
+
+    func playCompetition() {
+        gameModel.route = .competition
+    }
+
+    func playMultiplayer() {
+        gameModel.route = .multiplayerLobby
+    }
+
+    func openGarage() {
+        gameModel.route = .garage
+    }
+
+    func showLeaderboard() {
+        gameModel.gameCenterManager.showLeaderboard()
+    }
+}

@@ -1,0 +1,30 @@
+# Cot Cot — Règles de développement
+
+## Architecture
+
+MVVM + Services + Managers, identique au pattern Viewzy.
+
+- **Views** : SwiftUI uniquement
+- **ViewModels** : état UI, `@Published`
+- **Services** : logique métier (course, catalogues, progression)
+- **Managers** : Game Center, audio (futur)
+- **Game/** : SpriteKit (scènes et nodes)
+
+## Conventions
+
+- Swift Concurrency (async/await) pour le réseau Game Center
+- Pas d'appels réseau depuis les Views
+- Orientation paysage obligatoire en course
+- Design blocky : coins arrondis + ombres décalées (style voxel UI)
+
+## Game Center
+
+- Toujours vérifier `GKLocalPlayer.local.isAuthenticated` avant multijoueur
+- Leaderboard ID : `cotcot.leaderboard.global`
+
+## Prochaines étapes
+
+- Assets graphiques voxel custom
+- Synchronisation multijoueur en temps réel (GKMatch)
+- Sons et musiques par monde
+- Achievements Game Center

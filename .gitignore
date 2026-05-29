@@ -1,0 +1,12 @@
+.DS_Store
+
+DerivedData/
+.build/
+Packages/
+xcuserdata/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+
+build/
+Build/
+*.log
