@@ -26,7 +26,24 @@ Jeu de course de poules pour iOS/iPadOS — style Mario Kart × cartoon × Minec
 open CotCot.xcodeproj
 ```
 
-Choisis un simulateur iPhone ou iPad en **mode paysage** et lance `CotCot`.
+Choisis un **simulateur iPhone ou iPad** et lance `CotCot` (⌘R).
+
+### Tester dans le simulateur
+
+Le jeu fonctionne **sans Game Center** dans le simulateur :
+
+| Mode | Comment |
+|------|---------|
+| **Course libre** | Menu → Course libre → Ferme Pixel → Poulailler Express |
+| **Multijoueur simulé** | Menu → Multijoueur → **Course simulateur** |
+| **Course rapide** | Multijoueur → Course rapide Poulailler |
+
+**Contrôles simulateur :**
+- **Souris** : clic maintenu pour diriger la poule
+- **Clavier** : flèches ou ZQSD
+- **Espace** : utiliser l'objet (après avoir ramassé une caisse `?`)
+
+> Le vrai multijoueur Game Center nécessite un appareil réel. En Debug, l'entitlement Game Center est désactivé pour faciliter le simulateur.
 
 ## Configuration Game Center
 

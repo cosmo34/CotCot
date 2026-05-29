@@ -25,6 +25,7 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     private var raceStartTime: TimeInterval = 0
     private var activeBoost = false
     private var lastSyncTime: TimeInterval = 0
+    private var keyboardDirection = CGVector(dx: 0, dy: 0)
 
     init(
         circuit: Circuit,
@@ -40,7 +41,7 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
         self.stats = stats
         self.totalLaps = totalLaps
         self.multiplayerSession = multiplayerSession
-        self.isMultiplayer = multiplayerSession?.isConnected == true
+        self.isMultiplayer = multiplayerSession?.isConnected == true && multiplayerSession?.isSimulatorMode == false
         super.init(size: CGSize(width: 1024, height: 768))
     }
 
@@ -61,7 +62,7 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
         )
 
         spawnPlayer()
-        if isMultiplayer {
+        if isMultiplayer, !multiplayerSession!.isSimulatorMode {
             setupMultiplayerObservers()
         } else {
             spawnBots()
@@ -80,6 +81,7 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
 
     override func update(_ currentTime: TimeInterval) {
         guard raceStarted else { return }
+        applyKeyboardSteering()
         if !isMultiplayer { moveBots() }
         syncMultiplayerState()
         updateRemoteNodes()
@@ -94,6 +96,47 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard raceStarted, let touch = touches.first else { return }
         steerPlayer(toward: touch.location(in: self))
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            guard let key = press.key else { continue }
+            switch key.keyCode {
+            case .keyboardUpArrow, .keyboardW: keyboardDirection.dy = 1
+            case .keyboardDownArrow, .keyboardS: keyboardDirection.dy = -1
+            case .keyboardLeftArrow, .keyboardA: keyboardDirection.dx = -1
+            case .keyboardRightArrow, .keyboardD: keyboardDirection.dx = 1
+            case .keyboardSpacebar:
+                if let kind = pendingPowerUpUse { applyPowerUp(kind); pendingPowerUpUse = nil }
+            default: break
+            }
+        }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            guard let key = press.key else { continue }
+            switch key.keyCode {
+            case .keyboardUpArrow, .keyboardW where keyboardDirection.dy > 0: keyboardDirection.dy = 0
+            case .keyboardDownArrow, .keyboardS where keyboardDirection.dy < 0: keyboardDirection.dy = 0
+            case .keyboardLeftArrow, .keyboardA where keyboardDirection.dx < 0: keyboardDirection.dx = 0
+            case .keyboardRightArrow, .keyboardD where keyboardDirection.dx > 0: keyboardDirection.dx = 0
+            default: break
+            }
+        }
+    }
+
+    /// Déclenché depuis SwiftUI pour utiliser un objet avec la barre d'espace.
+    var pendingPowerUpUse: PowerUpKind?
+
+    private func applyKeyboardSteering() {
+        guard keyboardDirection.dx != 0 || keyboardDirection.dy != 0,
+              let player = playerNode else { return }
+        let target = CGPoint(
+            x: player.position.x + keyboardDirection.dx * 100,
+            y: player.position.y + keyboardDirection.dy * 100
+        )
+        steerPlayer(toward: target)
     }
 
     func didBegin(_ contact: SKPhysicsContact) {

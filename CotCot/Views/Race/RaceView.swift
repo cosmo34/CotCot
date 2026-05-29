@@ -8,8 +8,14 @@ struct RaceView: View {
     var body: some View {
         ZStack {
             if let scene {
-                SpriteView(scene: scene)
-                    .ignoresSafeArea()
+                Group {
+                    if SimulatorSupport.isRunningOnSimulator {
+                        KeyboardSpriteView(scene: scene)
+                    } else {
+                        SpriteView(scene: scene)
+                    }
+                }
+                .ignoresSafeArea()
             } else {
                 Color.green.opacity(0.3).ignoresSafeArea()
             }
@@ -39,13 +45,18 @@ struct RaceView: View {
                 }
                 Text("Tour \(viewModel.lap)/\(viewModel.totalLaps)")
                     .font(.caption.bold())
-                if viewModel.isMultiplayer {
-                    Text("\(viewModel.remotePlayerCount + 1) joueurs en piste")
+                if viewModel.isMultiplayer || SimulatorSupport.isRunningOnSimulator {
+                    Text(viewModel.isMultiplayer ? "\(viewModel.remotePlayerCount + 1) joueurs" : "Simulateur · IA")
                         .font(.caption2)
                         .foregroundStyle(.blue)
                 }
             }
             Spacer()
+            if SimulatorSupport.isRunningOnSimulator {
+                Text("⌨️ ZQSD / clic")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             Button("Quitter", action: viewModel.quitRace)
                 .buttonStyle(.bordered)
         }
@@ -80,7 +91,7 @@ struct RaceView: View {
         else { return }
 
         let stats = chicken.stats(at: viewModel.upgradeLevel)
-        let session = viewModel.isMultiplayer ? viewModel.multiplayerSession : nil
+        let session = viewModel.multiplayerSession.isConnected ? viewModel.multiplayerSession : nil
 
         let raceScene = RaceScene(
             circuit: circuit,
@@ -96,6 +107,11 @@ struct RaceView: View {
         raceScene.onRaceFinished = { viewModel.finishRaceFromScene(playerTime: $0) }
         viewModel.bindScene(raceScene)
         scene = raceScene
+
+        if SimulatorSupport.isRunningOnSimulator {
+            viewModel.startCountdown { raceScene.startRace() }
+            return
+        }
 
         if viewModel.isMultiplayer, session?.isHost == false {
             session?.onRaceStart = { _ in

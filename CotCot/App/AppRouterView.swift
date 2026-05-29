@@ -42,6 +42,12 @@ struct AppRouterView: View {
         .sheet(item: authSheetBinding) { wrapper in
             GameCenterAuthHostView(controller: wrapper.controller)
         }
+        .sheet(isPresented: Binding(
+            get: { gameModel.gameCenterManager.showSimulatorLeaderboard },
+            set: { gameModel.gameCenterManager.showSimulatorLeaderboard = $0 }
+        )) {
+            SimulatorLeaderboardView()
+        }
     }
 
     private var authSheetBinding: Binding<AuthControllerWrapper?> {

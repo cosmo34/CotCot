@@ -20,7 +20,7 @@ enum GameCenterAchievements {
 
     @MainActor
     static func report(progress: PlayerProgress, result: RaceResult?) {
-        guard GKLocalPlayer.local.isAuthenticated else { return }
+        guard GKLocalPlayer.local.isAuthenticated, !SimulatorSupport.isRunningOnSimulator else { return }
         var toReport: [GKAchievement] = []
 
         if progress.totalWins >= 1 {

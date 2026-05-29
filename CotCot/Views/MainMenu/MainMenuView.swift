@@ -16,6 +16,7 @@ struct MainMenuView: View {
                 Text("Course de poules blocky")
                     .font(CotCotTheme.bodyFont)
                     .foregroundStyle(.secondary)
+                SimulatorBanner()
             }
 
             if let chicken = viewModel.selectedChicken {

@@ -7,6 +7,7 @@ final class MultiplayerSession: NSObject, ObservableObject {
     @Published private(set) var remotePlayers: [String: RemotePlayerState] = [:]
     @Published private(set) var isHost = false
     @Published private(set) var isConnected = false
+    @Published private(set) var isSimulatorMode = false
     @Published var lastReceivedPowerUp: PowerUpPayload?
 
     struct PowerUpPayload: Equatable {
@@ -15,8 +16,14 @@ final class MultiplayerSession: NSObject, ObservableObject {
     }
 
     private(set) var match: GKMatch?
-    var localPlayerID: String { GKLocalPlayer.local.gamePlayerID }
-    var localDisplayName: String { GKLocalPlayer.local.displayName }
+    var localPlayerID: String {
+        if isSimulatorMode { "sim-local-player" }
+        else { GKLocalPlayer.local.gamePlayerID }
+    }
+    var localDisplayName: String {
+        if isSimulatorMode { "Joueur Simulateur" }
+        else { GKLocalPlayer.local.displayName }
+    }
     var onRaceStart: ((TimeInterval) -> Void)?
     var onRemoteFinish: ((RaceNetworkMessage.FinishPayload) -> Void)?
 
@@ -25,26 +32,51 @@ final class MultiplayerSession: NSObject, ObservableObject {
 
     func attach(match: GKMatch) {
         self.match = match
+        isSimulatorMode = false
         match.delegate = self
         isConnected = true
         let allIDs = ([localPlayerID] + match.players.map(\.gamePlayerID)).sorted()
         isHost = allIDs.first == localPlayerID
     }
 
+    /// Multijoueur local pour le simulateur — adversaires IA, sans Game Center.
+    func activateSimulatorMode() {
+        match = nil
+        isSimulatorMode = true
+        isConnected = true
+        isHost = true
+        remotePlayers = [
+            "sim-bot-1": RemotePlayerState(
+                id: "sim-bot-1", displayName: "Poule Bot 1", emoji: "🐣",
+                position: .zero, rotation: 0, lap: 1, scale: 1
+            ),
+            "sim-bot-2": RemotePlayerState(
+                id: "sim-bot-2", displayName: "Poule Bot 2", emoji: "🐥",
+                position: .zero, rotation: 0, lap: 1, scale: 1
+            ),
+            "sim-bot-3": RemotePlayerState(
+                id: "sim-bot-3", displayName: "Poule Bot 3", emoji: "🐓",
+                position: .zero, rotation: 0, lap: 1, scale: 1
+            )
+        ]
+    }
+
     func disconnect() {
         match?.disconnect()
         match = nil
         isConnected = false
+        isSimulatorMode = false
         remotePlayers.removeAll()
     }
 
     func broadcastRaceStart() {
-        guard isHost else { return }
+        guard isHost, !isSimulatorMode else { return }
         let msg = RaceNetworkMessage.raceStart(hostTime: Date().timeIntervalSince1970)
         send(msg, mode: .reliable)
     }
 
     func sendPlayerState(x: CGFloat, y: CGFloat, rotation: CGFloat, lap: Int, scale: CGFloat, emoji: String) {
+        guard !isSimulatorMode else { return }
         let now = CACurrentMediaTime()
         guard now - lastSendTime >= sendInterval else { return }
         lastSendTime = now
@@ -61,11 +93,13 @@ final class MultiplayerSession: NSObject, ObservableObject {
     }
 
     func broadcastPowerUp(_ kind: PowerUpKind) {
+        guard !isSimulatorMode else { return }
         let payload = RaceNetworkMessage.PowerUpPayload(playerID: localPlayerID, kind: kind)
         send(.powerUpUsed(payload), mode: .reliable)
     }
 
     func broadcastFinish(time: TimeInterval, position: Int) {
+        guard !isSimulatorMode else { return }
         let payload = RaceNetworkMessage.FinishPayload(
             playerID: localPlayerID,
             finishTime: time,
@@ -75,6 +109,7 @@ final class MultiplayerSession: NSObject, ObservableObject {
     }
 
     func broadcastItemBoxCollected(boxID: Int) {
+        guard !isSimulatorMode else { return }
         send(.itemBoxCollected(boxID: boxID, playerID: localPlayerID), mode: .reliable)
     }
 

@@ -23,7 +23,10 @@ final class RaceViewModel: ObservableObject {
     var world: World? { gameModel.selectedWorld }
     var chicken: Chicken? { gameModel.selectedChicken }
     var totalLaps: Int { circuit?.difficulty.lapCount ?? GameConstants.defaultLapCount }
-    var isMultiplayer: Bool { gameModel.activeGameMode == .multiplayer && gameModel.gameCenterManager.multiplayerSession.isConnected }
+    var isMultiplayer: Bool {
+        gameModel.activeGameMode == .multiplayer &&
+        gameModel.gameCenterManager.multiplayerSession.isConnected
+    }
     var multiplayerSession: MultiplayerSession { gameModel.gameCenterManager.multiplayerSession }
 
     var upgradeLevel: Int {

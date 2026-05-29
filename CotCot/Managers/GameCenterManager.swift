@@ -29,14 +29,22 @@ final class GameCenterManager: NSObject, ObservableObject {
     @Published private(set) var localPlayerName: String?
     @Published var lastError: String?
     @Published var pendingAuthViewController: UIViewController?
+    @Published var showSimulatorLeaderboard = false
 
     let multiplayerSession = MultiplayerSession()
+
+    var usesSimulatorStub: Bool { SimulatorSupport.isRunningOnSimulator }
 
     override init() {
         super.init()
     }
 
     func authenticate() {
+        if SimulatorSupport.isRunningOnSimulator {
+            applySimulatorIdentity()
+            return
+        }
+
         GKLocalPlayer.local.authenticateHandler = { [weak self] viewController, error in
             Task { @MainActor in
                 if let viewController {
@@ -55,7 +63,15 @@ final class GameCenterManager: NSObject, ObservableObject {
         }
     }
 
+    private func applySimulatorIdentity() {
+        pendingAuthViewController = nil
+        isAuthenticated = true
+        localPlayerName = "Joueur Simulateur"
+        lastError = nil
+    }
+
     func submitScore(_ score: Int, for circuitID: String) {
+        if SimulatorSupport.isRunningOnSimulator { return }
         guard GKLocalPlayer.local.isAuthenticated else { return }
         let ids = [GameCenterConfig.globalLeaderboard, GameCenterConfig.circuitLeaderboardID(circuitID)]
         GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: ids) { error in
@@ -66,6 +82,10 @@ final class GameCenterManager: NSObject, ObservableObject {
     }
 
     func showLeaderboard() {
+        if SimulatorSupport.isRunningOnSimulator {
+            showSimulatorLeaderboard = true
+            return
+        }
         guard GKLocalPlayer.local.isAuthenticated else {
             authenticate()
             return
@@ -80,6 +100,7 @@ final class GameCenterManager: NSObject, ObservableObject {
     }
 
     func showAchievements() {
+        if SimulatorSupport.isRunningOnSimulator { return }
         guard GKLocalPlayer.local.isAuthenticated else { return }
         let controller = GKGameCenterViewController(state: .achievements)
         controller.gameCenterDelegate = self
@@ -87,6 +108,11 @@ final class GameCenterManager: NSObject, ObservableObject {
     }
 
     func findMatch(completion: @escaping (Result<GKMatch, Error>) -> Void) {
+        if SimulatorSupport.isRunningOnSimulator {
+            multiplayerSession.activateSimulatorMode()
+            completion(.failure(GameCenterError.simulatorMatch))
+            return
+        }
         guard GKLocalPlayer.local.isAuthenticated else {
             completion(.failure(GameCenterError.notAuthenticated))
             return
@@ -120,11 +146,13 @@ final class GameCenterManager: NSObject, ObservableObject {
 enum GameCenterError: LocalizedError {
     case notAuthenticated
     case matchCancelled
+    case simulatorMatch
 
     var errorDescription: String? {
         switch self {
         case .notAuthenticated: "Connecte-toi à Game Center pour jouer en ligne."
         case .matchCancelled: "Recherche de partie annulée."
+        case .simulatorMatch: "Partie simulateur démarrée."
         }
     }
 }
