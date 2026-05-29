@@ -54,19 +54,12 @@ enum TrackBuilder {
     }
 
     private static func buildGrassField(in scene: SKScene, palette: VoxelPalette, sceneSize: CGSize) {
-        let cols = Int(sceneSize.width / 32) + 2
-        let rows = Int(sceneSize.height / 32) + 2
-        for row in 0..<rows {
-            for col in 0..<cols {
-                let shade = (row + col) % 2 == 0 ? palette.grass : palette.grass.withAlphaComponent(0.85)
-                let tile = SKShapeNode(rectOf: CGSize(width: 32, height: 32))
-                tile.fillColor = shade
-                tile.strokeColor = .clear
-                tile.position = CGPoint(x: CGFloat(col) * 32, y: CGFloat(row) * 32)
-                tile.zPosition = -1
-                scene.addChild(tile)
-            }
-        }
+        let bg = SKShapeNode(rectOf: sceneSize)
+        bg.fillColor = palette.grass
+        bg.strokeColor = .clear
+        bg.position = CGPoint(x: sceneSize.width / 2, y: sceneSize.height / 2)
+        bg.zPosition = -1
+        scene.addChild(bg)
     }
 
     private static func makeDecoration(for palette: VoxelPalette, tileSize: CGFloat) -> SKNode {

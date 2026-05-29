@@ -8,11 +8,11 @@ final class RaceViewModel: ObservableObject {
     @Published var heldPowerUp: PowerUpKind?
     @Published var activePowerUp: ActivePowerUp?
     @Published var raceFinished = false
-    @Published var countdown: Int = 3
+    @Published var countdown: Int = 0
     @Published var remotePlayerCount = 0
 
     private unowned let gameModel: GameModel
-    private var countdownTimer: Timer?
+    private var countdownTask: Task<Void, Never>?
     private weak var raceScene: RaceScene?
 
     init(gameModel: GameModel) {
@@ -34,27 +34,47 @@ final class RaceViewModel: ObservableObject {
         return gameModel.progressStore.progress.ownership(for: chicken.id)?.upgradeLevel ?? 0
     }
 
+    func prepareForNewRace() {
+        cancelCountdown()
+        lap = 1
+        position = 1
+        heldPowerUp = nil
+        activePowerUp = nil
+        raceFinished = false
+        countdown = 0
+    }
+
     func bindScene(_ scene: RaceScene) {
         raceScene = scene
     }
 
+    func setSteerDirection(dx: CGFloat, dy: CGFloat) {
+        raceScene?.setSteerDirection(dx: dx, dy: dy)
+    }
+
     func startCountdown(onReady: @escaping () -> Void) {
-        countdown = 3
-        gameModel.audioManager.playCountdownTick()
-        countdownTimer?.invalidate()
-        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
-            Task { @MainActor in
-                guard let self else { return }
-                if self.countdown > 1 {
-                    self.countdown -= 1
-                    self.gameModel.audioManager.playCountdownTick()
-                } else {
-                    timer.invalidate()
-                    self.countdown = 0
-                    onReady()
-                }
+        cancelCountdown()
+        countdownTask = Task {
+            if SimulatorSupport.isRunningOnSimulator {
+                // Simulateur : départ immédiat, pas d'attente
+                countdown = 0
+                onReady()
+                return
             }
+            for tick in [3, 2, 1] {
+                countdown = tick
+                gameModel.audioManager.playCountdownTick()
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+            }
+            countdown = 0
+            onReady()
         }
+    }
+
+    func cancelCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
     }
 
     func collectPowerUp(_ kind: PowerUpKind) {
@@ -81,6 +101,7 @@ final class RaceViewModel: ObservableObject {
               let chicken = chicken
         else { return }
         raceFinished = true
+        cancelCountdown()
 
         let upgradeLevel = gameModel.progressStore.progress
             .ownership(for: chicken.id)?.upgradeLevel ?? 0
@@ -122,6 +143,7 @@ final class RaceViewModel: ObservableObject {
     }
 
     func quitRace() {
+        cancelCountdown()
         gameModel.quitRace()
     }
 

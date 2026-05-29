@@ -32,6 +32,14 @@ final class MainMenuViewModel: ObservableObject {
         gameModel.route = .garage
     }
 
+    /// Lance immédiatement une course — idéal simulateur (1 tap).
+    func playNow() {
+        guard let world = gameModel.circuitCatalog.world(id: "farm"),
+              let circuit = gameModel.circuitCatalog.circuit(id: "farm-coop")
+        else { return }
+        gameModel.startRace(world: world, circuit: circuit, mode: .solo)
+    }
+
     func showLeaderboard() {
         gameModel.gameCenterManager.showLeaderboard()
     }

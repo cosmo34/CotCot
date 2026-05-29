@@ -25,7 +25,13 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     private var raceStartTime: TimeInterval = 0
     private var activeBoost = false
     private var lastSyncTime: TimeInterval = 0
-    private var keyboardDirection = CGVector(dx: 0, dy: 0)
+    private var keyboardDirection = CGVector(dx: 0, dy: 1)
+    private var lastUpdateTime: TimeInterval = 0
+
+    /// Appelé par le pad à l'écran (SwiftUI).
+    func setSteerDirection(dx: CGFloat, dy: CGFloat) {
+        keyboardDirection = CGVector(dx: dx, dy: dy)
+    }
 
     init(
         circuit: Circuit,
@@ -73,15 +79,19 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     func startRace() {
         raceStarted = true
         raceStartTime = CACurrentMediaTime()
-        AudioManager.shared.playRaceStart()
+        if !SimulatorSupport.isRunningOnSimulator {
+            AudioManager.shared.playRaceStart()
+        }
         if isMultiplayer, multiplayerSession?.isHost == true {
             multiplayerSession?.broadcastRaceStart()
         }
     }
 
     override func update(_ currentTime: TimeInterval) {
+        let delta = lastUpdateTime > 0 ? currentTime - lastUpdateTime : 1.0 / 60.0
+        lastUpdateTime = currentTime
         guard raceStarted else { return }
-        applyKeyboardSteering()
+        drivePlayer(delta: delta)
         if !isMultiplayer { moveBots() }
         syncMultiplayerState()
         updateRemoteNodes()
@@ -90,12 +100,12 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard raceStarted, let touch = touches.first else { return }
-        steerPlayer(toward: touch.location(in: self))
+        aimToward(touch.location(in: self))
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard raceStarted, let touch = touches.first else { return }
-        steerPlayer(toward: touch.location(in: self))
+        aimToward(touch.location(in: self))
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -136,7 +146,29 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
             x: player.position.x + keyboardDirection.dx * 100,
             y: player.position.y + keyboardDirection.dy * 100
         )
-        steerPlayer(toward: target)
+        aimToward(target)
+    }
+
+    private func aimToward(_ location: CGPoint) {
+        guard let player = playerNode else { return }
+        let dx = location.x - player.position.x
+        let dy = location.y - player.position.y
+        let length = max(hypot(dx, dy), 1)
+        keyboardDirection = CGVector(dx: dx / length, dy: dy / length)
+    }
+
+    private func drivePlayer(delta: TimeInterval) {
+        applyKeyboardSteering()
+        guard let player = playerNode else { return }
+        let dx = keyboardDirection.dx
+        let dy = keyboardDirection.dy
+        if dx != 0 || dy != 0 {
+            player.zRotation = atan2(dy, dx) - .pi / 2
+        }
+        let speed = 150 * stats.raceSpeedMultiplier * (activeBoost ? GameConstants.seedBoostMultiplier : 1)
+        let angle = player.zRotation + .pi / 2
+        player.position.x += cos(angle) * speed * CGFloat(delta)
+        player.position.y += sin(angle) * speed * CGFloat(delta)
     }
 
     func didBegin(_ contact: SKPhysicsContact) {
@@ -158,6 +190,11 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
         )
         playerNode.position = trackPoints.first ?? CGPoint(x: size.width / 2, y: size.height / 2)
         playerNode.zPosition = 10
+        if trackPoints.count >= 2 {
+            let next = trackPoints[1]
+            let start = trackPoints[0]
+            playerNode.zRotation = atan2(next.y - start.y, next.x - start.x) - .pi / 2
+        }
         addChild(playerNode)
     }
 
@@ -239,13 +276,7 @@ final class RaceScene: SKScene, SKPhysicsContactDelegate {
     }
 
     private func steerPlayer(toward location: CGPoint) {
-        guard let player = playerNode else { return }
-        let dx = location.x - player.position.x
-        let dy = location.y - player.position.y
-        let length = max(sqrt(dx * dx + dy * dy), 1)
-        let speed = 180 * stats.raceSpeedMultiplier * (activeBoost ? GameConstants.seedBoostMultiplier : 1)
-        player.physicsBody?.velocity = CGVector(dx: dx / length * speed, dy: dy / length * speed)
-        player.zRotation = atan2(dy, dx) - .pi / 2
+        aimToward(location)
     }
 
     private func moveBots() {

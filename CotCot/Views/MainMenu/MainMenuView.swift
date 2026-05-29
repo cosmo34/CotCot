@@ -39,6 +39,14 @@ struct MainMenuView: View {
             }
 
             VStack(spacing: 12) {
+                if SimulatorSupport.isRunningOnSimulator {
+                    CotCotButton(
+                        title: "▶ JOUER MAINTENANT",
+                        icon: "play.fill",
+                        color: .green,
+                        action: viewModel.playNow
+                    )
+                }
                 CotCotButton(title: "Course libre", icon: "flag.checkered", color: .green, action: viewModel.playSolo)
                 CotCotButton(title: "Compétition", icon: "trophy.fill", color: .orange, action: viewModel.playCompetition)
                 CotCotButton(title: "Multijoueur", icon: "person.3.fill", color: .blue, action: viewModel.playMultiplayer)
