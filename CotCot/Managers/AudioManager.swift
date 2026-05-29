@@ -12,25 +12,34 @@ final class AudioManager: ObservableObject {
     private var isEngineRunning = false
     private var currentWorldID: String?
 
+    /// Format stéréo — requis pour correspondre au mainMixerNode.
+    private let audioFormat = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)
+
+    private var isEnabled: Bool {
+        audioFormat != nil && !SimulatorSupport.isRunningOnSimulator
+    }
+
     private init() {
+        guard !SimulatorSupport.isRunningOnSimulator else { return }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
     }
 
     func startEngineIfNeeded() {
-        guard !isEngineRunning else { return }
+        guard isEnabled, !isEngineRunning, let audioFormat else { return }
         musicPlayer = AVAudioPlayerNode()
         effectPlayer = AVAudioPlayerNode()
         guard let musicPlayer, let effectPlayer else { return }
         engine.attach(musicPlayer)
         engine.attach(effectPlayer)
-        engine.connect(musicPlayer, to: engine.mainMixerNode, format: nil)
-        engine.connect(effectPlayer, to: engine.mainMixerNode, format: nil)
+        engine.connect(musicPlayer, to: engine.mainMixerNode, format: audioFormat)
+        engine.connect(effectPlayer, to: engine.mainMixerNode, format: audioFormat)
         try? engine.start()
         isEngineRunning = true
     }
 
     func playWorldMusic(for worldID: String) {
+        guard isEnabled else { return }
         startEngineIfNeeded()
         guard currentWorldID != worldID else { return }
         currentWorldID = worldID
@@ -47,6 +56,7 @@ final class AudioManager: ObservableObject {
     }
 
     func playEffect(_ effect: SoundEffect) {
+        guard isEnabled else { return }
         startEngineIfNeeded()
         guard let buffer = makeToneBuffer(
             frequency: effect.frequency,
@@ -78,22 +88,25 @@ final class AudioManager: ObservableObject {
         volume: Float,
         wave: ToneWaveForm
     ) -> AVAudioPCMBuffer? {
-        let sampleRate = 44100.0
+        guard let format = audioFormat else { return nil }
+        let sampleRate = format.sampleRate
         let frameCount = AVAudioFrameCount(sampleRate * duration)
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)
         else { return nil }
         buffer.frameLength = frameCount
-        guard let data = buffer.floatChannelData?[0] else { return nil }
+        guard let left = buffer.floatChannelData?[0],
+              let right = buffer.floatChannelData?[1]
+        else { return nil }
         for i in 0..<Int(frameCount) {
             let t = Double(i) / sampleRate
-            let sample: Double
+            let sample: Float
             switch wave {
-            case .sine: sample = sin(2 * .pi * frequency * t)
-            case .square: sample = sin(2 * .pi * frequency * t) > 0 ? 1 : -1
-            case .triangle: sample = asin(sin(2 * .pi * frequency * t)) * 2 / .pi
+            case .sine: sample = Float(sin(2 * .pi * frequency * t)) * volume
+            case .square: sample = Float(sin(2 * .pi * frequency * t) > 0 ? 1 : -1) * volume
+            case .triangle: sample = Float(asin(sin(2 * .pi * frequency * t)) * 2 / .pi) * volume
             }
-            data[i] = Float(sample) * volume
+            left[i] = sample
+            right[i] = sample
         }
         return buffer
     }
