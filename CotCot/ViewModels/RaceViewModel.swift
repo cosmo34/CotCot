@@ -9,11 +9,12 @@ final class RaceViewModel: ObservableObject {
     @Published var activePowerUp: ActivePowerUp?
     @Published var raceFinished = false
     @Published var countdown: Int = 0
+    @Published var gridShown = true
     @Published var remotePlayerCount = 0
 
     private unowned let gameModel: GameModel
     private var countdownTask: Task<Void, Never>?
-    private weak var raceScene: RaceScene?
+    private weak var raceController: KartRaceController?
 
     init(gameModel: GameModel) {
         self.gameModel = gameModel
@@ -42,32 +43,30 @@ final class RaceViewModel: ObservableObject {
         activePowerUp = nil
         raceFinished = false
         countdown = 0
+        gridShown = true
     }
 
-    func bindScene(_ scene: RaceScene) {
-        raceScene = scene
+    func bindController(_ controller: KartRaceController) {
+        raceController = controller
     }
 
-    func setSteerDirection(dx: CGFloat, dy: CGFloat) {
-        raceScene?.setSteerDirection(dx: dx, dy: dy)
+    func setSteerInput(_ value: Float) {
+        raceController?.setSteerInput(value)
     }
 
     func startCountdown(onReady: @escaping () -> Void) {
         cancelCountdown()
         countdownTask = Task {
-            if SimulatorSupport.isRunningOnSimulator {
-                // Simulateur : départ immédiat, pas d'attente
-                countdown = 0
-                onReady()
-                return
-            }
             for tick in [3, 2, 1] {
                 countdown = tick
-                gameModel.audioManager.playCountdownTick()
+                if !SimulatorSupport.isRunningOnSimulator {
+                    gameModel.audioManager.playCountdownTick()
+                }
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
             }
             countdown = 0
+            gridShown = false
             onReady()
         }
     }
@@ -88,8 +87,10 @@ final class RaceViewModel: ObservableObject {
         guard let kind = heldPowerUp else { return }
         heldPowerUp = nil
         activePowerUp = ActivePowerUp(kind: kind, activatedAt: Date())
-        raceScene?.applyPowerUp(kind)
-        gameModel.audioManager.playPowerUp(kind)
+        raceController?.applyPowerUp(kind)
+        if !SimulatorSupport.isRunningOnSimulator {
+            gameModel.audioManager.playPowerUp(kind)
+        }
         if isMultiplayer {
             multiplayerSession.broadcastPowerUp(kind)
         }
@@ -114,30 +115,19 @@ final class RaceViewModel: ObservableObject {
             progress: gameModel.progressStore.progress
         )
 
-        if playerTime > 0 {
-            let participants = result.participants.map { p in
-                RaceParticipantResult(
-                    id: p.id,
-                    name: p.name,
-                    emoji: p.emoji,
-                    position: p.position,
-                    finishTime: p.isPlayer ? playerTime : p.finishTime,
-                    isPlayer: p.isPlayer
-                )
-            }
-            result = RaceResult(
-                circuitID: result.circuitID,
-                worldID: result.worldID,
-                mode: result.mode,
-                position: result.position,
-                finishTime: playerTime,
-                participants: participants,
-                coinsEarned: result.coinsEarned,
-                feathersEarned: result.feathersEarned,
-                unlockedCircuitID: result.unlockedCircuitID,
-                earnedTrophyID: result.earnedTrophyID
-            )
-        }
+        // Utilise la position réelle sur la piste
+        result = RaceResult(
+            circuitID: result.circuitID,
+            worldID: result.worldID,
+            mode: result.mode,
+            position: position,
+            finishTime: playerTime,
+            participants: result.participants,
+            coinsEarned: result.coinsEarned,
+            feathersEarned: result.feathersEarned,
+            unlockedCircuitID: result.unlockedCircuitID,
+            earnedTrophyID: result.earnedTrophyID
+        )
 
         gameModel.finishRace(result: result)
     }

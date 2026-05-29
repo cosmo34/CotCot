@@ -1,54 +1,58 @@
 import SwiftUI
-import SpriteKit
 
 struct RaceView: View {
     @ObservedObject var viewModel: RaceViewModel
-    @State private var scene: RaceScene?
+    @State private var controller: KartRaceController?
 
     var body: some View {
         ZStack {
-            if let scene {
-                SpriteView(scene: scene)
+            if let controller {
+                KartRaceSceneView(controller: controller)
                     .ignoresSafeArea()
             } else {
-                Color(red: 0.53, green: 0.81, blue: 0.92).ignoresSafeArea()
-                ProgressView("Chargement de la piste…")
+                Color.black.opacity(0.85).ignoresSafeArea()
+                ProgressView("Préparation de la grille…")
+                    .tint(.orange)
             }
 
-            // HUD en overlay — ne bloque PAS les touches au centre de l'écran
             VStack {
                 raceHUD
-                Spacer()
-                    .allowsHitTesting(false)
+                Spacer().allowsHitTesting(false)
                 bottomBar
             }
             .padding()
 
             if viewModel.countdown > 0 {
-                Text("\(viewModel.countdown)")
-                    .font(.system(size: 120, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .shadow(radius: 8)
-                    .allowsHitTesting(false)
+                VStack(spacing: 8) {
+                    Text("\(viewModel.countdown)")
+                        .font(.system(size: 140, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.yellow)
+                        .shadow(color: .orange, radius: 12)
+                    Text("Départ imminent")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                }
+                .allowsHitTesting(false)
             }
         }
         .onAppear {
             viewModel.prepareForNewRace()
             setupRace()
         }
-        .onDisappear {
-            viewModel.cancelCountdown()
-        }
+        .onDisappear { viewModel.cancelCountdown() }
     }
 
     private var raceHUD: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 if let circuit = viewModel.circuit {
                     Text(circuit.name).font(.headline)
                 }
-                Text("Tour \(viewModel.lap)/\(viewModel.totalLaps)")
-                    .font(.caption.bold())
+                HStack(spacing: 12) {
+                    Label("Tour \(viewModel.lap)/\(viewModel.totalLaps)", systemImage: "flag.fill")
+                    Label("\(viewModel.position)/4", systemImage: "list.number")
+                }
+                .font(.caption.bold())
             }
             Spacer()
             Button("Quitter", action: viewModel.quitRace)
@@ -60,15 +64,9 @@ struct RaceView: View {
     }
 
     private var bottomBar: some View {
-        HStack(alignment: .bottom, spacing: 16) {
-            OnScreenSteerPad(
-                onDirection: { dx, dy in viewModel.setSteerDirection(dx: dx, dy: dy) },
-                onRelease: { viewModel.setSteerDirection(dx: 0, dy: 0) }
-            )
-
-            Spacer()
-                .allowsHitTesting(false)
-
+        HStack(alignment: .bottom) {
+            KartSteerControls { viewModel.setSteerInput($0) }
+            Spacer().allowsHitTesting(false)
             powerUpControls
         }
     }
@@ -76,13 +74,10 @@ struct RaceView: View {
     private var powerUpControls: some View {
         VStack(spacing: 8) {
             if let powerUp = viewModel.heldPowerUp {
-                Button {
-                    viewModel.usePowerUp()
-                } label: {
-                    VStack(spacing: 4) {
+                Button { viewModel.usePowerUp() } label: {
+                    VStack {
                         Text(powerUp.emoji).font(.largeTitle)
-                        Text("Utiliser")
-                            .font(.caption.bold())
+                        Text("Utiliser").font(.caption.bold())
                     }
                     .padding(12)
                     .background(.orange, in: RoundedRectangle(cornerRadius: 14))
@@ -104,26 +99,22 @@ struct RaceView: View {
               let world = viewModel.world
         else { return }
 
-        let stats = chicken.stats(at: viewModel.upgradeLevel)
-        let session = viewModel.multiplayerSession.isConnected ? viewModel.multiplayerSession : nil
-
-        let raceScene = RaceScene(
+        let kart = KartRaceController(
             circuit: circuit,
             world: world,
             chicken: chicken,
-            stats: stats,
-            totalLaps: viewModel.totalLaps,
-            multiplayerSession: session
+            stats: chicken.stats(at: viewModel.upgradeLevel),
+            totalLaps: viewModel.totalLaps
         )
-        raceScene.scaleMode = .aspectFill
-        raceScene.onLapChanged = { viewModel.lap = $0 }
-        raceScene.onPowerUpCollected = { viewModel.collectPowerUp($0) }
-        raceScene.onRaceFinished = { viewModel.finishRaceFromScene(playerTime: $0) }
-        viewModel.bindScene(raceScene)
-        scene = raceScene
+        kart.onLapChanged = { viewModel.lap = $0 }
+        kart.onPositionChanged = { viewModel.position = $0 }
+        kart.onPowerUpCollected = { viewModel.collectPowerUp($0) }
+        kart.onRaceFinished = { viewModel.finishRaceFromScene(playerTime: $0) }
+        viewModel.bindController(kart)
+        controller = kart
 
         viewModel.startCountdown {
-            raceScene.startRace()
+            kart.startRace()
         }
     }
 }
